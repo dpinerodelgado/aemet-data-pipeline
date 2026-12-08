@@ -18,6 +18,11 @@ jobs:
       - name: Instalar dependencias
         run: pip install -e ".[dev]"
 
+      # pytest-playwright instala la librería, pero no el navegador: sin esto
+      # los tests E2E fallan con "Executable doesn't exist".
+      - name: Instalar navegador para los tests E2E
+        run: python -m playwright install --with-deps chromium
+
       - name: Lint (ruff)
         run: ruff check .
 
