@@ -26,22 +26,55 @@ jobs:
       AEMET_MUNICIPIO_ID: "28079"
       DATABASE_URL: "sqlite:///aemet_ci.db"
     steps:
-      - uses: actions/checkout@v4
+      # Las claves de AEMET caducan a los 100 días. Si ha caducado, se omite la
+      # ejecución con un aviso en lugar de fallar: un fallo cada 3 horas solo
+      # genera correos de error hasta que alguien renueva el secret. Solo se
+      # mira el campo "exp" del JWT; no se imprime nada más de la clave.
+      - name: Comprobar que la clave de AEMET no ha caducado
+        id: clave
+        run: |
+          python3 - <<'EOF'
+          import base64, json, os, time
+          clave = os.environ.get("AEMET_API_KEY", "").strip()
+          exp = None
+          try:
+              carga = clave.split(".")[1]
+              exp = int(json.loads(base64.urlsafe_b64decode(carga + "=" * (-len(carga) % 4)))["exp"])
+          except Exception:
+              pass  # formato desconocido: se deja que el pipeline lo intente
+          valida = exp is None or exp > time.time()
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"valida={'true' if valida else 'false'}\n")
+          if exp is not None:
+              fecha = time.strftime("%Y-%m-%d", time.gmtime(exp))
+              if valida:
+                  print(f"Clave de AEMET válida hasta el {fecha}.")
+              else:
+                  aviso = f"La clave de AEMET caducó el {fecha}. Se omite esta ejecución hasta que se renueve el secret AEMET_API_KEY."
+                  print(f"::warning::{aviso}")
+                  with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+                      f.write(f"⚠️ {aviso}\n")
+          EOF
 
       - uses: actions/setup-python@v5
+        if: steps.clave.outputs.valida == 'true'
         with:
           python-version: "3.12"
 
       - name: Instalar el paquete
+        if: steps.clave.outputs.valida == 'true'
         run: pip install .
 
       - name: Ejecutar el pipeline
+        if: steps.clave.outputs.valida == 'true'
         run: python -m aemet_pipeline.run_pipeline
 
       - name: Generar snapshot público (docs/index.html)
+        if: steps.clave.outputs.valida == 'true'
         run: python scripts/publish_snapshot.py
 
       - name: Publicar snapshot si hay cambios
+        if: steps.clave.outputs.valida == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
