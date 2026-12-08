@@ -26,6 +26,8 @@ jobs:
       AEMET_MUNICIPIO_ID: "28079"
       DATABASE_URL: "sqlite:///aemet_ci.db"
     steps:
+      - uses: actions/checkout@v4
+
       # Las claves de AEMET caducan a los 100 días. Si ha caducado, se omite la
       # ejecución con un aviso en lugar de fallar: un fallo cada 3 horas solo
       # genera correos de error hasta que alguien renueva el secret. Solo se
